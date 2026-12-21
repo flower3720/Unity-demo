@@ -2479,7 +2479,7 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 64
   attackRange: 1.2
-  attackCooldown: 1
+  attackCooldown: 0.75
   maxHealth: 3
   attackDamage: 1
   attackOffset: {x: 0.7, y: 0.1}

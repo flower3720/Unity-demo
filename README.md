@@ -4,13 +4,9 @@
 
 ## 演示
 
-**玩家动作** —— 移动 / 跳跃 / 冲刺 / 三段连击
+**玩家动作** —— 移动 / 跳跃 / 空中冲刺 / 三段连击
 
 ![玩家动作演示](docs/player-demo.gif)
-
-**小怪 AI** —— 巡逻 → 发现玩家 → 追击 → 进入攻击范围挥砍
-
-![小怪 AI 演示](docs/demo.gif)
 
 **玩家死亡** —— 被骷髅连续击中 3 次 → 播放 `PlayerDead` 动画 → 2 秒后重载场景
 
@@ -20,7 +16,7 @@
 
 ![骷髅兵死亡演示](docs/skeleton-death.gif)
 
-> 均为实际运行画面录制；「玩家死亡」「骷髅兵死亡」是当前版本（新背景、石砖地面与平台素材）录制的实际画面。
+> 均为当前版本（新背景、石砖地面与平台素材，骷髅 0.75s 攻击间隔 + 受击不改变玩家朝向）实际运行画面录制。
 
 本 README 重点说明两件事：
 
@@ -230,10 +226,12 @@ Patrol ──发现玩家──▶ Chase ──距离 ≤ 1.2 且冷却好──
 | 状态 | 进入条件 | 行为 | 退出条件 |
 |---|---|---|---|
 | **Patrol** | 初始状态 / 丢失目标 | 按 `moveSpeed = 3.5` 朝当前朝向前进；脚下没地面或前方有墙就 `Flip()` | 发现玩家 → Chase |
-| **Chase** | 发现玩家 | 以 `moveSpeed × 1.5` 追击（保持朝向） | 丢失玩家 → Patrol；距离 ≤ `attackRange` 且冷却结束 → Attack |
-| **Attack** | 在攻击范围内且冷却结束 | 水平速度归零，播放攻击动画（State Speed 1.25，第 7 帧命中、第 15 帧收招 → 实际 1.0 秒），**期间不响应玩家离开** | 1.25s 处事件 `AttackOver()`：玩家仍在 → Chase，否则 → Patrol；并重置攻击冷却，之后才再次出手 |
+| **Chase** | 发现玩家 | 玩家在攻击范围外时以 `moveSpeed × 1.5` 追击（保持朝向）；**进入 `attackRange` 后停下不动**（水平速度 0），冷却还没好也原地等，不会继续往前蹭 | 丢失玩家 → Patrol；距离 ≤ `attackRange` 且冷却结束 → Attack（连续攻击）；玩家离开范围 → 继续追击 |
+| **Attack** | 在攻击范围内且冷却结束 | 水平速度归零，播放攻击动画（State Speed 1.25，第 7 帧命中、第 15 帧收招 → 实际 1.0 秒），**期间不响应玩家离开** | 1.25s 处事件 `AttackOver()`：玩家仍在 → Chase（在攻击范围内原地等待冷却），否则 → Patrol；并重置攻击冷却 `attackCooldown = 0.75s`，冷却完后继续下一刀 |
 | **Hit** | 被玩家攻击命中且未死亡 | 取消当前攻击（不播受击动画）；命中瞬间整体白光 0.08s，被击退 + 0.25s 僵直；随后 0.4s 受击冷却（无敌），期间白光闪烁 | 僵直结束：发现玩家 → Chase，否则 → Patrol |
 | **Dead** | 血量 ≤ 0 | 播放 Dead 动画（15 帧 / 1.25 秒）；进入时即关闭碰撞体与刚体，动画播完后销毁对象 | 无 |
+
+- 连续攻击：`Attack` → `AttackOver()` 把冷却重置为 0.75s → `Chase` 中 `PlayerDistance <= attackRange` 时把水平速度设为 0 并原地等待 → `CanAttack` 变 true 后再次进入 `Attack`；只要玩家留在攻击范围且仍在视野内，骷髅会原地按「攻击 1.0s → 间隔 0.75s → 再攻击」的节奏连续出手，不再在两次攻击之间向玩家移动
 
 #### 玩家检测
 
@@ -343,7 +341,7 @@ Animator Controller：`Assets/Animate Animatioins/SkeletonAC.controller`
 - 玩家无敌期间再次受击会被直接忽略
 - 受击状态下不响应移动 / 跳跃 / 冲刺 / 攻击输入
 - 玩家受击动画由 `PlayerAC` 的 `isHurt` 参数驱动：`AnyState → PlayerHurt`，`isHurt == false` 时 `PlayerHurt → Playeridol`；`AnyState → Jump/Fall` 额外要求 `isHurt == false`，避免击退腾空时受击动画被跳跃/下落动画覆盖
-- 受击期间 `FlipController()` 不翻转朝向：角色朝左/朝右被击中时保持原朝向，`PlayerHurt` 动画按当前朝向镜像播放（不会因为击退反向而把角色翻过去）
+- 受击期间 `FlipController()` 不翻转朝向：角色朝左/朝右被击中时保持原朝向，`PlayerHurt` 动画按当前朝向镜像播放（不会因为击退反向而把角色翻过去）；另外 `PlayerHurtState.Exit()` 会把水平击退速度清零（`p.SetVelocity(0f, p.RB.velocity.y)`），否则硬直结束切回 Idle 的那一帧状态已经不是 `PlayerHurtState`，残留的 `rb.velocity.x` 仍会让 `FlipController()` 把角色翻向被击退的方向。受击结束后主动按反方向移动时仍会正常转身
 - 攻击期间（`PlayerAttackState`）`FlipController()` 同样锁定朝向：骷髅处于无敌、恢复后继续朝玩家移动时，会把质量只有 1 的玩家顶动，速度反向不再导致攻击中的玩家自动转身（否则第三段的攻击判定会翻到背后）
 
 ### 死亡
@@ -455,7 +453,7 @@ playerHit = Physics2D.Raycast(transform.position, Vector2.right,
 | 小怪更难点动 | `Rigidbody2D.Mass` 1000 → 5000 |
 | 小怪走动时别把玩家顶飞 | `Mass` 降到 100~300 |
 | 攻击起手更远/更近 | `Enemy_Skeleton.attackRange`（默认 1.2） |
-| 两次攻击之间的间隔 | `attackCooldown`（默认 1s）：每次攻击结束（`AttackOver`）时重置计时，所以收招后会有 1s 间隔 |
+| 两次攻击之间的间隔 | `attackCooldown`（默认 0.75s）：每次攻击结束（`AttackOver`）时重置计时，所以收招后会有 0.75s 间隔 |
 | 视野更远 | `playerCheckDistance`（默认 4） |
 | 玩家血量 / 攻击力 | `Player.maxHealth`（3）/ `Player.attackDamage`（1） |
 | 敌人血量 / 攻击力 | `Enemy_Skeleton.maxHealth`（3）/ `Enemy_Skeleton.attackDamage`（1） |

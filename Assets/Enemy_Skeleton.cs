@@ -11,7 +11,7 @@ public class Enemy_Skeleton : Entity
 
     [Header("Attack info")]
     [SerializeField] private float attackRange = 1.2f;
-    [SerializeField] private float attackCooldown = 1f;
+    [SerializeField] private float attackCooldown = 0.75f;
 
     [Header("Combat Info")]
     [SerializeField] private int maxHealth = 3;

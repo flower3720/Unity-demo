@@ -154,7 +154,7 @@ public class PlayerHurtState : FSM.IState
     }
 
     public void FixedUpdate() { }
-    public void Exit() { }
+    public void Exit() { p.SetVelocity(0f, p.RB.velocity.y); }
 }
 
 public class PlayerDeadState : FSM.IState

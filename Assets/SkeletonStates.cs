@@ -45,10 +45,17 @@ public class SkeletonChaseState : FSM.IState
             return;
         }
 
-        if (e.PlayerDistance <= e.AttackRange && e.CanAttack)
-            e.StateMachine.ChangeState(new SkeletonAttackState(e));
+        if (e.PlayerDistance <= e.AttackRange)
+        {
+            e.SetVelocity(0, e.RB.velocity.y);
+
+            if (e.CanAttack)
+                e.StateMachine.ChangeState(new SkeletonAttackState(e));
+        }
         else
+        {
             e.SetVelocity(e.MoveSpeed * 1.5f * e.FacingDirection, e.RB.velocity.y);
+        }
     }
 
     public void FixedUpdate() { }
