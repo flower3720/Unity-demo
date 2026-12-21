@@ -348,5 +348,3 @@ playerHit = Physics2D.Raycast(transform.position, Vector2.right,
 - 全部设为 `Sprite (2D and UI)`、`Multiple`、`Point` 过滤、不压缩
 - 动画片段统一 12 fps，按帧序列写 `SpriteRenderer.m_Sprite` 的 PPtr 曲线
 - `Attack` 片段末尾（1.417s）有一个 `AnimationTrigger` 动画事件
-
-> `Assets/Graphics` 里还留着 `Skeleton Hit / Dead / React` 三张贴图，本轮没有使用（对应的动画片段已删除）。
