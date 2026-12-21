@@ -15,7 +15,12 @@ public abstract class PlayerGroundedState : FSM.IState
     protected void HandleCommonInput()
     {
         if (Input.GetKeyDown(KeyCode.Space) && p.IsGrounded)
-            p.SetVelocity(p.RB.velocity.x, p.JumpForce);
+        {
+            bool downHeld = Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow);
+
+            if (!(downHeld && p.TryDropThroughPlatform()))
+                p.SetVelocity(p.RB.velocity.x, p.JumpForce);
+        }
 
         if (Input.GetKeyDown(KeyCode.LeftShift) && p.CanDash)
             p.StateMachine.ChangeState(new PlayerDashState(p));
@@ -85,12 +90,7 @@ public class PlayerDashState : FSM.IState
 
         dashTime -= Time.deltaTime;
         if (dashTime <= 0)
-        {
-            if (Mathf.Abs(p.XInput) > 0.01f)
-                p.StateMachine.ChangeState(new PlayerMoveState(p));
-            else
-                p.StateMachine.ChangeState(new PlayerIdleState(p));
-        }
+            p.MoveOrIdle();
     }
 
     public void FixedUpdate() { }
@@ -111,6 +111,7 @@ public class PlayerAttackState : FSM.IState
         if (p.ComboTimeWindow < 0)
             p.ComboCounter = 0;
         p.ComboTimeWindow = p.ComboTime;
+        p.ResetAttackHits();
         p.SetVelocity(0, 0);
     }
 
@@ -118,6 +119,67 @@ public class PlayerAttackState : FSM.IState
     {
         if (Input.GetKeyDown(KeyCode.Mouse0))
             p.AttackBufferTimer = p.AttackBufferTime;
+    }
+
+    public void FixedUpdate() { }
+    public void Exit() { }
+}
+
+public class PlayerHurtState : FSM.IState
+{
+    private readonly Player p;
+    private readonly int knockbackDirection;
+    private float hurtTimer;
+
+    public PlayerHurtState(Player p, float attackerX)
+    {
+        this.p = p;
+        knockbackDirection = p.transform.position.x >= attackerX ? 1 : -1;
+    }
+
+    public void Enter()
+    {
+        hurtTimer = p.HurtDuration;
+        p.SetVelocity(knockbackDirection * p.HurtKnockback.x, p.HurtKnockback.y);
+    }
+
+    public void Update()
+    {
+        hurtTimer -= Time.deltaTime;
+
+        if (hurtTimer > 0)
+            return;
+
+        p.MoveOrIdle();
+    }
+
+    public void FixedUpdate() { }
+    public void Exit() { }
+}
+
+public class PlayerDeadState : FSM.IState
+{
+    private readonly Player p;
+    private float deathTimer;
+
+    public PlayerDeadState(Player p)
+    {
+        this.p = p;
+    }
+
+    public void Enter()
+    {
+        deathTimer = p.DeathDelay;
+        p.SetVelocity(0, 0);
+        p.DisableBody();
+    }
+
+    public void Update()
+    {
+        deathTimer -= Time.deltaTime;
+
+        if (deathTimer <= 0)
+            p.ReloadScene();
     }
 
     public void FixedUpdate() { }

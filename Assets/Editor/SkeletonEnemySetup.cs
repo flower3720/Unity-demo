@@ -194,7 +194,8 @@ public static class SkeletonEnemySetup
             {
                 AnimationUtility.SetAnimationEvents(clip, new[]
                 {
-                    new AnimationEvent { time = (sheet.Frames - 1) / 12f, functionName = "AnimationTrigger" }
+                    new AnimationEvent { time = 0.5833333f, functionName = "AttackHitTrigger" },
+                    new AnimationEvent { time = 1.25f, functionName = "AnimationTrigger" }
                 });
             }
 

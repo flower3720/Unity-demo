@@ -12,7 +12,15 @@
 
 ![小怪 AI 演示](docs/demo.gif)
 
-> 均为实际运行画面录制。
+**玩家死亡** —— 被骷髅连续击中 3 次 → 播放 `PlayerDead` 动画 → 2 秒后重载场景
+
+![玩家死亡演示](docs/player-death.gif)
+
+**骷髅兵死亡** —— 玩家连续命中 3 次 → 受击闪白 / 击退 → `SkeletonDead` 倒地动画 → 1.25 秒后销毁
+
+![骷髅兵死亡演示](docs/skeleton-death.gif)
+
+> 均为实际运行画面录制；「玩家死亡」「骷髅兵死亡」是当前版本（新背景、石砖地面与平台素材）录制的实际画面。
 
 本 README 重点说明两件事：
 
@@ -38,6 +46,7 @@
 |---|---|
 | 移动 | `A / D` 或 `← / →` |
 | 跳跃 | `Space` |
+| 从空中平台下落 | 站在单向平台上按住 `S` 或 `↓` 再按 `Space` |
 | 冲刺 | `Left Shift` |
 | 攻击（三段连击） | 鼠标左键 |
 
@@ -73,10 +82,55 @@ My project/
 │  ├─ Animate Animatioins/          动画片段 + 控制器
 │  ├─ Editor/SkeletonEnemySetup.cs  一键装配 / 重建动画
 │  ├─ Graphics/                     贴图（已切片）
+│  ├─ Graphics/Backgrounds/         背景层 layer_1 / layer_2
 │  └─ Material/SlippyMat.physicsMaterial2D
 ├─ Packages/manifest.json
 └─ ProjectSettings/
 ```
+
+### 背景层
+
+场景用了两个独立的 Sorting Layer 放背景（都排在 `Default` 之前，按 远 → 近 渲染）：
+
+| Sorting Layer | 场景物体 | 贴图 | 放置 |
+|---|---|---|---|
+| `BackgroundFar` | `Background_Far` | `Assets/Graphics/Backgrounds/layer_1.png`（320×180，夜空+月亮） | 初始 (−7.2, −2.58)，随相机 0.9× 视差；scale 1.48（顶边固定在 y = 9.26）；PPU 11.25 → 42.1×23.68 世界单位 |
+| `BackgroundNear` | `Background_Near` | `Assets/Graphics/Backgrounds/layer_2.png`（320×131，透明城堡） | 初始 (−5.6, −5.611)，随相机 0.7× 视差；scale 1.6（顶边仍对齐 y ≈ 3.70，底部延到画面外）；PPU 11.25 → 45.51×18.63 世界单位 |
+| `Default` | 平台 / player / Enemy_Skeleton | — | 游戏内容，始终在背景之上 |
+
+- 两个背景的 `Sorting Order` 都是 0，前后完全由 Sorting Layer 决定：`BackgroundFar → BackgroundNear → Default`
+- 背景贴图为 Single 模式、Point 过滤、不压缩、PPU 11.25；相机 `orthographic size = 8`（视野高 16；本工程 Game 视图 702×302 ≈ 2.32:1，视野宽 37.19 世界单位）
+- `Main Camera` 挂了 `CameraFollow`（`CameraFollow.cs`）：`LateUpdate` 用 `Mathf.SmoothDamp` 平滑跟随玩家 X（`offsetX = 0.6`、`smoothTime = 0.18`），`minX = -8` / `maxX = 8` 限制镜头范围；Y 固定 0.06，跳跃时画面不上下晃
+- 两个背景分别挂 `ParallaxLayer`（`ParallaxLayer.cs`）：每帧 `x = 相机 x × horizontalFactor`，远层 0.9×、近层 0.7×；Far 放大 1.48、Near 放大 1.6，按镜头范围 −8 ~ 8 和视差偏移计算，背景可铺满不超过约 2.53:1 的宽高比（覆盖当前 2.32:1 的 Game 视图四边），同时保留远慢近快的视差与原来的顶边构图
+
+### 额外地块
+
+场景在 `Platforms_Extra` 下新增了 8 块悬浮平台（Ground 层，可站立、可被地面射线检测；贴图已换成 RPG 素材的 `platform_1..4` 横板件，成品在 `Assets/Graphics/Platforms/`，厚 0.30 ~ 0.425）：
+
+| 平台 | 顶面 y | x 范围 | 起跳来源 / 抬升 |
+|---|---|---|---|
+| `Platform_Left_1` | −2.40 | −16.0 ~ −13.4 | 左地面，+1.74 |
+| `Platform_Left_2` | −0.90 | −12.9 ~ −10.3 | Left_1，+1.50 |
+| `Platform_Left_3` | 0.70 | −16.4 ~ −13.6 | Left_2，+1.60 |
+| `Platform_Left_4` | 2.30 | −12.2 ~ −9.8 | Left_3，+1.60 |
+| `Platform_Right_1` | −0.85 | 4.9 ~ 8.3 | 中央高台 `Ground_Center`，+1.85 |
+| `Platform_Right_2` | 0.90 | 9.0 ~ 12.0 | Right_1，+1.75 |
+| `Platform_Right_3` | 2.30 | 5.5 ~ 8.1 | Right_2，+1.40 |
+| `Platform_Right_4` | 3.75 | 2.5 ~ 5.0 | Right_3，+1.45 |
+
+- 玩家最大跳高约 2.275（`jumpForce = 12.5`、`gravityScale = 3.5` → g ≈ 34.3；原 jumpForce 12 时为 2.097）；每级抬升 1.40 ~ 1.85、水平间隙 0.5 ~ 1.4，均可普通跳跃到达
+- 左右两条路线都是左右交错上升：上一级不压在下级正上方，站上下一级时不会被上一级卡头
+- 没有与旧地形 / 其他新平台重叠；右侧 `Right_1` 底边 y = −1.275，高于站在右地面的玩家碰撞体顶部（≈ −1.89）和骷髅顶部（≈ −2.39），不影响地面行走与巡逻
+- 8 块悬浮平台都挂了 `PlatformEffector2D`（`useOneWay = true`、`surfaceArc = 120`、`rotationalOffset = 0`），且 BoxCollider2D 勾选了 `Used By Effector` → 单向平台：只有顶部 ±60° 的碰撞法线算“表面”，从上方落下能站住；从下方、斜下方、左右侧面经过都不被阻挡，可直接穿过。原有 3 块实心地面不受影响
+- Surface Arc 从 Unity 默认的 180 收到 120：180 会把从本地水平到本地垂直的碰撞都算作实体表面，导致跳起横向经过时被平台侧面挡住；收到 120 后左右侧面按单向碰撞处理，就得到泰拉瑞亚式“只从上方落脚”的平台
+- 平台美术：`Assets/Graphics/Platforms/Platform_*.png`，由素材 `02_Tiles/Platform` 的 `platform_1`（左端石柱）+ `platform_2`、`platform_3`（中段）+ `platform_4`（右端石柱）横向拼成 128×16；SpriteRenderer 颜色设回白色显示素材原色（不再用红色方块贴图），顶面高度保持原值
+- 碰撞体：`BoxCollider2D.size = 贴图 bounds 的 8×1`、`offset = 0`，随 Transform scale（宽÷8）缩放 → 世界宽度 = 原宽（Left_1 2.6、Left_2 2.6、Left_3 2.8、Left_4 2.4、Right_1 3.4、Right_2 3.0、Right_3 2.6、Right_4 2.5），**整块平台都能站人**，碰撞体顶面/左右边缘与贴图对齐
+- 换贴图时曾把 Transform scale 从“宽”改成“宽÷8”，但 BoxCollider2D 仍是 1×1，导致碰撞体只有 0.30 ~ 0.425 宽、只有中间一小块能站；已把 8 个平台的碰撞体 size 改成与贴图一致的 8×1 修复
+- 换成贴图后厚度（16 PPU，scale = 宽 ÷ 8）：`Left_1`/`Left_2` 0.325、`Left_3` 0.35、`Left_4` 0.30、`Right_1` 0.425、`Right_2` 0.375、`Right_3` 0.325、`Right_4` 0.3125
+- 站在空中平台时按 `S` / `↓` + `Space`：`Player.TryDropThroughPlatform()` 向下射线确认脚下是带 `PlatformEffector2D` 的平台后，用 `Physics2D.IgnoreCollision` 只忽略这一块平台的碰撞（`dropThroughTimer = 0.35s`，期间强制 `isGrounded = false` 并给一个向下的初速度），等玩家碰撞体整个穿过平台后再恢复碰撞，落到下一层平台或地面；在实心地面上按住下+跳仍然是普通跳跃
+- 出生点地面 `Ground_Left`（原 `Square`）：贴图 `Assets/Graphics/Ground/Ground_Left.png`（256×73，16 PPU），上排 `floor_tile_1/2/4/3/1/2/3/4` + 亮色 `Brick` 填深，底部又补了 9px 砖纹（`brick_15/16/13/14/7/8/1/2` 的顶部切片）用于对齐底边；位置 (−10.12, −6.4195)、`scaleY = 0.999657`、`BoxCollider2D` 16×4.5625 → x −18.12 ~ −2.12、顶面 −4.1391、底 −8.7000
+- 其余两块地面也换成同风格图块：`Ground_Center`（原 `Square (1)`，中央高台）`Ground_Center.png`（96×96，3×3 格：顶排 `floor_tile_3/1/2`，下两排亮色 `Brick`），位置 (0.88, −5.6985)、`scaleY = 1.000487`、`BoxCollider2D` 6×6 → x −2.12 ~ 3.88、顶面 −2.6971、底 −8.7000；`Ground_Right`（原 `Square (3)`，右侧地面）`Ground_Right.png`（160×75，5×2 格：`floor_tile_4/1/3/2/4` + `brick_8/2/14/16/13`，底部补 11px 砖纹 `brick_15/13/16/1/8` 的顶部切片），位置 (8.88, −6.3573)、`scaleY = 0.999563`、`BoxCollider2D` 10×4.6875 → x 3.88 ~ 13.88、顶面 −4.0146、底 −8.7000
+- 三块地面在 2 单位网格上无缝相接（−18.12 → −2.12 → 3.88 → 13.88），全部替换了原来的红色方块。**底边统一对齐到 y = −8.70**（`Ground_Left` / `Ground_Right` 向下补砖纹并微调 Y 缩放 ±0.05%，`Ground_Center` 的 scaleY 1.000487）；**顶面高度保持各自原值** −4.1391 / −2.6971 / −4.0146，中央高台仍比两侧高 1.44 / 1.32，顶面与碰撞体都跟随缩放保持原位
 
 ---
 
@@ -117,8 +171,8 @@ public class StateMachine
 ```
 
 - 状态机本身**不继承 MonoBehaviour**，只是纯 C# 对象
-- `Entity` 基类在 `Start()` 里创建 `new FSM.StateMachine()`，玩家/敌人各自持有一个实例
-- `Player` / `Enemy_Skeleton` 在 `Start()` 里用 `stateMachine.Initialize(...)` 注入初始状态
+- `Entity` 基类在 `Start()` 里创建 `new FSM.StateMachine()`，随后调用虚方法 `InitializeStateMachine()`；`Player` / `Enemy_Skeleton` override 它，用 `stateMachine.Initialize(...)` 注入初始状态（`PlayerIdleState` / `SkeletonPatrolState`）
+- `Entity.Update()` 开头检测 `stateMachine == null`（Play 模式中脚本域重载会让非序列化的 `stateMachine` 字段丢失）：重新 `new FSM.StateMachine()` 并调用 `InitializeStateMachine()` 重建状态机（`Player` 还会重建 `damagedEnemies`），避免 `stateMachine.Update()` 抛 NullReferenceException 导致角色卡住不动
 - 每个状态是独立类，切换时 `Exit → 赋值 → Enter`
 
 ### 玩家状态机
@@ -130,6 +184,8 @@ PlayerGroundedState（抽象基类，统一处理跳跃/冲刺/攻击输入）
 
 PlayerDashState
 PlayerAttackState
+PlayerHurtState
+PlayerDeadState
 ```
 
 | 状态 | 进入 | 行为 | 退出 |
@@ -138,6 +194,8 @@ PlayerAttackState
 | Move | 有方向输入 | `XInput * moveSpeed` | 无输入 → Idle |
 | Dash | `LeftShift` 且冷却好 | 固定速度冲刺 0.25s，冷却 0.5s | 计时结束 → Move/Idle |
 | Attack | `Mouse0` | 停下，播放攻击动画 | 动画末帧事件 → 连招判断 |
+| Hurt | 受击且未死亡 | 播放 `PlayerHurt` 动画（`Player_Graphics_37–40`，4 帧 / 0.333s）+ 击退 + 0.34s 僵直 + 1s 无敌（红白闪烁） | 计时结束 → Move/Idle |
+| Dead | 血量 ≤ 0 | 停止移动，禁用刚体与碰撞体，播放死亡动画 | 2s 后重新加载场景 |
 
 连击由 `comboCounter` + 动画事件驱动：攻击片段末尾触发 `AnimationTrigger` → `Player.AttackOver()`，若期间按过鼠标（0.15s 输入缓冲）则接下一段，否则回 Idle。
 
@@ -147,7 +205,9 @@ PlayerAttackState
 Enemy_Skeleton（持有 FSM.StateMachine）
 ├─ SkeletonPatrolState
 ├─ SkeletonChaseState
-└─ SkeletonAttackState
+├─ SkeletonAttackState
+├─ SkeletonHitState
+└─ SkeletonDeadState
 ```
 
 #### 流转图
@@ -171,7 +231,9 @@ Patrol ──发现玩家──▶ Chase ──距离 ≤ 1.2 且冷却好──
 |---|---|---|---|
 | **Patrol** | 初始状态 / 丢失目标 | 按 `moveSpeed = 3.5` 朝当前朝向前进；脚下没地面或前方有墙就 `Flip()` | 发现玩家 → Chase |
 | **Chase** | 发现玩家 | 以 `moveSpeed × 1.5` 追击（保持朝向） | 丢失玩家 → Patrol；距离 ≤ `attackRange` 且冷却结束 → Attack |
-| **Attack** | 在攻击范围内且冷却结束 | 水平速度归零，播放攻击动画（18 帧 / 1.5 秒），**期间不响应玩家离开** | 动画末帧事件 `AttackOver()`：玩家仍在 → Chase，否则 → Patrol |
+| **Attack** | 在攻击范围内且冷却结束 | 水平速度归零，播放攻击动画（State Speed 1.25，第 7 帧命中、第 15 帧收招 → 实际 1.0 秒），**期间不响应玩家离开** | 1.25s 处事件 `AttackOver()`：玩家仍在 → Chase，否则 → Patrol；并重置攻击冷却，之后才再次出手 |
+| **Hit** | 被玩家攻击命中且未死亡 | 取消当前攻击（不播受击动画）；命中瞬间整体白光 0.08s，被击退 + 0.25s 僵直；随后 0.4s 受击冷却（无敌），期间白光闪烁 | 僵直结束：发现玩家 → Chase，否则 → Patrol |
+| **Dead** | 血量 ≤ 0 | 播放 Dead 动画（15 帧 / 1.25 秒）；进入时即关闭碰撞体与刚体，动画播完后销毁对象 | 无 |
 
 #### 玩家检测
 
@@ -229,20 +291,72 @@ Animator Controller：`Assets/Animate Animatioins/SkeletonAC.controller`
 |---|---|---|
 | `isMoving` | Bool | 刚体水平速度绝对值 > 0.01 |
 | `isAttacking` | Bool | 当前逻辑状态是 `SkeletonAttackState` |
+| `isDead` | Bool | 当前逻辑状态是 `SkeletonDeadState` |
+| `walkSpeed` | Float | Walk 状态的播放速度：`|rb.velocity.x| / moveSpeed`（巡逻 1×，追击 1.5×） |
 
 | 状态 | 片段 | 帧数 | 时长 | 循环 |
 |---|---|---|---|---|
 | Idle | `SkeletonIdle.anim` | 11 | 0.917s | ✅ |
-| Walk | `SkeletonWalk.anim` | 13 | 1.083s | ✅ |
-| Attack | `SkeletonAttack.anim` | 18 | 1.500s | ❌ |
+| Walk | `SkeletonWalk.anim` | 13 | 1.083s（播放速度随 `walkSpeed` 变化） | ✅ |
+| Attack | `SkeletonAttack.anim` | 18 | 片段 1.500s，State Speed 1.25；命中帧 7（实际 0.467s），1.25s 事件收招（实际 1.0s） | ❌ |
+| Dead | `SkeletonDead.anim` | 15 | 1.250s | ❌ |
 
 过渡：
 
+- `AnyState → Dead`（`isDead == true`，优先级最高）
 - `AnyState → Attack`（`isAttacking == true`）
 - `Idle ↔ Walk`（`isMoving`）
 - `Attack → Idle`（`isAttacking == false` 立即退出，另有 Exit Time 兜底）
 
-> `isAttacking` 只在 `AttackOver()` 切走状态后才变 false，所以动画不会被提前切断；攻击片段末帧（1.417s）挂了 `AnimationTrigger` 事件，由挂在 Animator 同物体上的 `EnemyAnimEvents` 转发给 `Enemy_Skeleton.AttackOver()`。
+> `isAttacking` 只在 `AttackOver()` 切走状态后才变 false，所以动画不会被提前切断；攻击片段在 1.25s（第 15 帧，收招后段 2 帧不再等待）挂了 `AnimationTrigger` 事件，由挂在 Animator 同物体上的 `EnemyAnimEvents` 转发给 `Enemy_Skeleton.AttackOver()`。命中帧 `AttackHitTrigger` 在第 7 帧 0.583s（大挥砍弧线），按 State Speed 1.25 实际 0.467s。
+
+---
+
+## 攻击判定与受击 / 死亡
+
+### 命中判定
+
+双方都采用「动画事件 + OverlapCircle」：在攻击动画的命中帧放 `AttackHitTrigger` 事件，由 `PlayerAnimEvents` / `EnemyAnimEvents` 转发给 `Player.AttackHit()` / `Enemy_Skeleton.AttackHit()`，在攻击者朝向前方取判定圆心，用 `Physics2D.OverlapCircleAll` 找对方并调用 `TakeDamage(damage, attackerX)`。
+
+| 攻击 | 命中帧时间 | 判定圆心（相对自身） | 半径 | 伤害 |
+|---|---|---|---|---|
+| PlayerAttack1 | 0.367s | 朝向 × 0.8，y + 0.1 | 0.9 | 1 |
+| PlayerAttack2 | 0.117s | 同上 | 0.9 | 1 |
+| PlayerAttack3 | 0.367s | 同上 | 0.9 | 1 |
+| Skeleton Attack | 0.583s（第 7 帧；Speed 1.25 下实际 0.467s） | 朝向 × 0.7，y + 0.1 | 0.9 | 1 |
+
+- 玩家每次挥砍用 `HashSet<Enemy_Skeleton>` 记录已命中目标，进入 `PlayerAttackState` 时清空，同一次攻击不会重复扣血
+- 所有层都参与 `OverlapCircleAll`，再用 `GetComponentInParent<Player / Enemy_Skeleton>()` 过滤，不依赖额外 Layer 配置
+
+### 血量与受击
+
+| 项 | Player | Enemy_Skeleton |
+|---|---|---|
+| 最大生命 | 3 | 3 |
+| 受击僵直 | 0.34s | 0.25s |
+| 击退（x, y） | (6, 5) | (3, 2) |
+| 无敌时间 | 1.0s（期间闪烁） | 0.4s（受击后冷却，期间白光闪烁） |
+| 受击表现 | 播放 `PlayerHurt` 动画（`Player_Graphics_37–40`，即图中第 38–41 帧）+ 红白闪烁 + 击退 | 不播受击动画；取消当前攻击 + 击退 + 0.25s 僵直（动画回落到 Idle）；命中瞬间纯白闪光 0.08s，随后 0.4s 受击冷却以白光闪烁表示 |
+
+- 骷髅受击冷却期间 `TakeDamage()` 直接返回，不会重复扣血或重置硬直
+- 骷髅的纯白闪光由自定义 sprite shader `Assets/Resources/SpriteWhiteFlash.shader` 实现：`_FlashAmount = 1` 时把精灵 RGB 替换为纯白、保留 alpha；`Enemy_Skeleton.Start()` 用 `Resources.Load<Shader>("SpriteWhiteFlash")` 创建材质实例并替换 SpriteRenderer 的 sharedMaterial。`hitFlashDuration`（默认 0.08s）是命中瞬间的纯白闪光，之后才是 `invincibleDuration`（0.4s）的闪烁无敌帧
+- 玩家无敌期间再次受击会被直接忽略
+- 受击状态下不响应移动 / 跳跃 / 冲刺 / 攻击输入
+- 玩家受击动画由 `PlayerAC` 的 `isHurt` 参数驱动：`AnyState → PlayerHurt`，`isHurt == false` 时 `PlayerHurt → Playeridol`；`AnyState → Jump/Fall` 额外要求 `isHurt == false`，避免击退腾空时受击动画被跳跃/下落动画覆盖
+- 受击期间 `FlipController()` 不翻转朝向：角色朝左/朝右被击中时保持原朝向，`PlayerHurt` 动画按当前朝向镜像播放（不会因为击退反向而把角色翻过去）
+- 攻击期间（`PlayerAttackState`）`FlipController()` 同样锁定朝向：骷髅处于无敌、恢复后继续朝玩家移动时，会把质量只有 1 的玩家顶动，速度反向不再导致攻击中的玩家自动转身（否则第三段的攻击判定会翻到背后）
+
+### 死亡
+
+| 项 | Player | Enemy_Skeleton |
+|---|---|---|
+| 死亡片段 | `PlayerDeath.anim`（`Player_Graphics_26–36`，11 帧 / 0.917s） | `SkeletonDead.anim`（15 帧 / 1.25s） |
+| 处理 | `PlayerDeadState`：速度清零、`rb.simulated = false`、关闭碰撞体；2s 后重载当前场景 | `SkeletonDeadState`：进入时即停止刚体、关闭碰撞体（玩家可自由移动/攻击），死亡动画播完（1.25s）后 `Destroy` |
+| Animator | `AnyState → PlayerDead`（`isDead == true`，AnyState 第一位） | `AnyState → Dead`（`isDead == true`，AnyState 第一位） |
+
+> 玩家死亡时 `AnimatorControllers()` 会把 `isGrounded` 强制写为 `true`，避免 AnyState 的 `Jump/Fall` 过渡覆盖 `PlayerDead` 动画。敌人死亡后碰撞体被关闭，`OverlapCircle` 不再命中它。
+
+> 敌人只在**死亡**时按方向展示死亡动画：`Enemy_Skeleton.TakeDamage()` 在血量 ≤ 0 时先调用 `FaceAttacker(attackerX)`，让敌人转向攻击者所在方向，`SkeletonDead.anim` 再通过根物体的 `Flip()` 旋转镜像播放（默认朝右、向后倒；朝左时镜像）。非致命受击不改变朝向。
 
 ---
 
@@ -297,16 +411,25 @@ Kinematic 刚体不受重力、也完全推不动，看似更彻底，但本项�
 
 ### 地面 / 墙体检测
 
-`Entity.CollisionChecks()` 每帧做两条射线：
+`Entity.CollisionChecks()` 每帧做地面与墙体检测。地面用「中心 + 左右脚边」三条向下射线（左右偏移 = 碰撞体半宽 × 0.9）：
 
 ```csharp
-isGrounded = Physics2D.Raycast(groundCheck.position, Vector2.down,
-                               groundCheckDistance, whatIsGround);
+Vector2 origin = groundCheck.position;
+float halfWidth = bodyCollider != null ? bodyCollider.bounds.extents.x * 0.9f : 0f;
+
+isGrounded = Physics2D.Raycast(origin, Vector2.down, groundCheckDistance, whatIsGround)
+          || Physics2D.Raycast(new Vector2(origin.x - halfWidth, origin.y), Vector2.down, groundCheckDistance, whatIsGround)
+          || Physics2D.Raycast(new Vector2(origin.x + halfWidth, origin.y), Vector2.down, groundCheckDistance, whatIsGround);
+
 isWallDetected = Physics2D.Raycast(wallCheck.position, Vector2.right,
                                    wallCheckDistance * facingDirection, whatIsGround);
 ```
 
+- 之前只有中心一条射线：站在平台靠左/靠右的边缘时，胶囊体仍被平台托住，但中心射线可能已经落到平台外 → `isGrounded` 误变 false → AnyState 的 `Jump/Fall` 过渡把动画切走（并影响边缘处起跳/攻击输入）。改成只要中心或左右脚边任意一点踩着地面就算 `isGrounded`
+- `bodyCollider` 从 `Player` 移到 `Entity` 基类，`Start()` 里统一 `GetComponent<Collider2D>()`，玩家/敌人共用
+- 渲染顺序：玩家 SpriteRenderer `sortingOrder = 10`、骷髅 `5`、平台/地面 `0`（都在 Default Sorting Layer 内）。之前都为 0 时平台贴图（两端石柱）可能盖住站在边缘的玩家，现在角色始终绘制在平台/地面前面
 - `groundCheck` / `wallCheck` 是角色下的空物体，位置由 Inspector 指定
+- `Entity.Start()` 会校验 `wallCheck` 必须是自身或子物体，否则回退到 `transform`：之前玩家的 `wallCheck` 误填成了敌人的子物体，敌人死亡销毁后玩家会在 `Entity.CollisionChecks()` 抛 `MissingReferenceException`，卡住移动/攻击等后续动作
 - 玩家和敌人共用这套逻辑，具体距离在各自组件上配置
 - Scene 视图里可以直观看到两条检测线（`OnDrawGizmos`）
 
@@ -332,8 +455,13 @@ playerHit = Physics2D.Raycast(transform.position, Vector2.right,
 | 小怪更难点动 | `Rigidbody2D.Mass` 1000 → 5000 |
 | 小怪走动时别把玩家顶飞 | `Mass` 降到 100~300 |
 | 攻击起手更远/更近 | `Enemy_Skeleton.attackRange`（默认 1.2） |
-| 两次攻击之间的间隔 | `attackCooldown`（默认 1；大于 1.5 才会出现停顿） |
+| 两次攻击之间的间隔 | `attackCooldown`（默认 1s）：每次攻击结束（`AttackOver`）时重置计时，所以收招后会有 1s 间隔 |
 | 视野更远 | `playerCheckDistance`（默认 4） |
+| 玩家血量 / 攻击力 | `Player.maxHealth`（3）/ `Player.attackDamage`（1） |
+| 敌人血量 / 攻击力 | `Enemy_Skeleton.maxHealth`（3）/ `Enemy_Skeleton.attackDamage`（1） |
+| 攻击判定圆心 / 半径 | `attackOffset` / `attackRadius` |
+| 骷髅受击僵直 / 受击冷却 | `Enemy_Skeleton.hurtDuration`（0.25s）/ `invincibleDuration`（0.4s，白光闪烁） |
+| 骷髅命中纯白闪光时长 | `Enemy_Skeleton.hitFlashDuration`（默认 0.08s） |
 
 ---
 
@@ -344,7 +472,10 @@ playerHit = Physics2D.Raycast(transform.position, Vector2.right,
 | Skeleton Idle.png | 264 × 32 | 11 | 24 × 32 |
 | Skeleton Walk.png | 286 × 33 | 13 | 22 × 33 |
 | Skeleton Attack.png | 774 × 37 | 18 | 43 × 37 |
+| Skeleton Dead.png | 495 × 32 | 15 | 33 × 32 |
+| Player_Graphics.png（受击 37–40 / 死亡 26–36） | 414 × 748 | 99（其中 4 帧用于 PlayerHurt、11 帧用于 PlayerDeath） | 69 × 44 |
 
 - 全部设为 `Sprite (2D and UI)`、`Multiple`、`Point` 过滤、不压缩
 - 动画片段统一 12 fps，按帧序列写 `SpriteRenderer.m_Sprite` 的 PPtr 曲线
-- `Attack` 片段末尾（1.417s）有一个 `AnimationTrigger` 动画事件
+- `Attack` 片段 1.25s 处有一个 `AnimationTrigger` 动画事件（命中帧 0.583s 处是 `AttackHitTrigger`）
+- `PlayerAttack1/2/3` 与 `SkeletonAttack` 的命中帧有 `AttackHitTrigger` 动画事件

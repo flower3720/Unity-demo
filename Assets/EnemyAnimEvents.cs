@@ -1,18 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
-
-public class EnemyAnimEvents : MonoBehaviour
+public class EnemyAnimEvents : EntityAnimEvents
 {
-    private Enemy_Skeleton enemy;
-
-    void Start()
-    {
-        enemy = GetComponentInParent<Enemy_Skeleton>();
-    }
-
-    private void AnimationTrigger()
-    {
-        enemy.AttackOver();
-    }
 }

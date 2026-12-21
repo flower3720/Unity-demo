@@ -75,3 +75,54 @@ public class SkeletonAttackState : FSM.IState
     public void FixedUpdate() { }
     public void Exit() { }
 }
+
+public class SkeletonHitState : FSM.IState
+{
+    private readonly Enemy_Skeleton e;
+    private float hurtTimer;
+
+    public SkeletonHitState(Enemy_Skeleton e)
+    {
+        this.e = e;
+    }
+
+    public void Enter()
+    {
+        hurtTimer = e.HurtDuration;
+        e.SetVelocity(e.HurtDirection * e.HurtKnockback.x, e.HurtKnockback.y);
+    }
+
+    public void Update()
+    {
+        hurtTimer -= Time.deltaTime;
+
+        if (hurtTimer > 0)
+            return;
+
+        e.ChaseOrPatrol();
+    }
+
+    public void FixedUpdate() { }
+    public void Exit() { }
+}
+
+public class SkeletonDeadState : FSM.IState
+{
+    private readonly Enemy_Skeleton e;
+
+    public SkeletonDeadState(Enemy_Skeleton e)
+    {
+        this.e = e;
+    }
+
+    public void Enter()
+    {
+        e.SetVelocity(0, 0);
+        e.DisableBody();
+        Object.Destroy(e.gameObject, e.DeathDelay);
+    }
+
+    public void Update() { }
+    public void FixedUpdate() { }
+    public void Exit() { }
+}
