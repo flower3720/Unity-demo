@@ -429,7 +429,7 @@ isWallDetected = Physics2D.Raycast(wallCheck.position, Vector2.right,
 - `groundCheck` / `wallCheck` 是角色下的空物体，位置由 Inspector 指定
 - `Entity.Start()` 会校验 `wallCheck` 必须是自身或子物体，否则回退到 `transform`：之前玩家的 `wallCheck` 误填成了敌人的子物体，敌人死亡销毁后玩家会在 `Entity.CollisionChecks()` 抛 `MissingReferenceException`，卡住移动/攻击等后续动作
 - 玩家和敌人共用这套逻辑，具体距离在各自组件上配置
-- Scene 视图里可以直观看到两条检测线（`OnDrawGizmos`）
+- Scene 视图里可以直观看到两条检测线（`OnDrawGizmos`）；`Entity.OnDrawGizmos()` 与 `Enemy_Skeleton.OnDrawGizmos()` 开头都有 `if (Application.isPlaying) return;`，所以进入 Play 后会隐藏地面/墙体检测线和蓝色的骷髅侦察范围线（Game 视图开着 Gizmos 也不显示），只在编辑器的 Scene 视图保留辅助线
 
 小怪的额外检测：
 

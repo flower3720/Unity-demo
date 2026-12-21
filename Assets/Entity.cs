@@ -98,6 +98,9 @@ public class Entity : MonoBehaviour
 
     protected virtual void OnDrawGizmos()
     {
+        if (Application.isPlaying)
+            return;
+
         if (groundCheck != null)
             Gizmos.DrawLine(groundCheck.position, new Vector3(groundCheck.position.x, groundCheck.position.y - groundCheckDistance));
         if (wallCheck != null)
